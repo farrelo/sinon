@@ -96,26 +96,18 @@ python tests/test_sinon.py
 One command each evening:
 
 ```bash
-python -m sinon.data daily && python -m sinon.brief
+python -m sinon.data daily && python -m sinon.signal --notify
 ```
 
-It prints what to sell, what you hold, and what to buy — and tracks the account itself, so
-there is nothing to pass by hand. Set it up once, then record fills as they happen:
+It prints the stocks that broke out today, each with a reference price, a take-profit level
+and a stop. `--top N` limits the list; `--notify` also sends it to Telegram (see
+`sinon/notify.py` for the one-time setup).
 
-```bash
-python -m sinon.brief init --cash 100000000
-python -m sinon.brief add HATM 474 200        # ticker, fill price, shares
-python -m sinon.brief close HATM 580          # when the brief says to sell
-```
-
-State lives in `data/positions.csv` and `data/account.json`. Closed rows double as the trade
-log — the brief reports realised expectancy against the backtest's +2.2%.
-
-Exits are recomputed from the archive on every run, both the 20-day time exit and a stop
-breach, so no position depends on you remembering a date set weeks earlier. The brief refuses
-to run on a stale panel rather than print old prices as if they were current.
-
-`python -m sinon.signal` still exists for a raw candidate list without the bookkeeping.
+sinon is a **signaler**, not a portfolio manager. It holds no state and tracks nothing —
+what you own, how much you buy, and when you sell are yours to decide. That means the risk
+controls the backtest relied on are not enforced anywhere: 20 positions, roughly equal size,
+and cutting exposure to 40% after a 20% account drawdown. Those did real work — the de-risk
+rule alone cut maximum drawdown from 50.6% to 32.5% — so they are worth applying by hand.
 
 **Timing.** Run **after 16:30 WIB** (today's session, signals for tomorrow) or **before
 08:45 WIB** (yesterday's session — the fetch returns nothing and the panel stays put). Both

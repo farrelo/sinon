@@ -247,31 +247,6 @@ def test_rolling_beta_recovers_known_sensitivity():
     assert abs(shock - beta * shocks[-1]) < 1e-12
 
 
-def test_deviation_report_prices_an_early_exit():
-    """Taking profit early is allowed, but it must be measured: the edge lives in a few
-    large winners, so cutting them short is the deviation that quietly removes it."""
-    from sinon import brief
-
-    dates = pd.bdate_range("2024-01-01", periods=40)
-    closes = [1000.0] * 10 + list(pd.Series(range(30)) * 500 / 29 + 1000)
-    panel = pd.DataFrame({"Date": dates, "StockCode": "TEST", "Close": closes})
-    positions = pd.DataFrame([{
-        "StockCode": "TEST", "entry_date": dates[0], "entry_price": 1000.0, "shares": 100,
-        "stop": 900.0, "status": "closed", "exit_date": dates[5], "exit_price": 1000.0,
-        "exit_reason": "tp",
-    }])
-    dev = brief.deviation_report(positions, panel, hold_days=20)
-    assert len(dev) == 1, "an exit on day 5 of a 20-day plan must be reported"
-    row = dev.iloc[0]
-    assert row["held"] == 5
-    assert row["planned"] > row["actual"], "holding to plan was worth more here"
-    assert row["cost"] < 0 and row["rupiah"] < 0, "the shortfall must be signed as a cost"
-
-    # An exit at the planned horizon is not a deviation and must not be reported.
-    on_plan = positions.assign(exit_date=[dates[20]])
-    assert brief.deviation_report(on_plan, panel, hold_days=20).empty
-
-
 def test_stats():
     trades = pd.DataFrame(
         {"net_ret": [0.1, -0.05, 0.2, -0.05], "days_held": [3, 4, 5, 6],

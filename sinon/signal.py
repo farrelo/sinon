@@ -1,8 +1,7 @@
 """Daily signal generator: what broke out, with a target and a stop.
 
 Stateless by design — it reads the market and prints candidates. It does not know or care
-what you hold, and position sizing is yours to decide. (`sinon.brief` still does the full
-book-keeping version if you ever want it back.)
+what you hold, and position sizing is yours to decide.
 
 Timing matters. A signal printed for date T is filled at the CLOSE of the next trading day,
 because IDX publishes opening prices only for LQ45 members, so the backtest never assumed an
@@ -29,23 +28,12 @@ from sinon import macro as mc
 from sinon import notify
 from sinon.data import PANEL
 
-MAX_POSITIONS = 10
 STOP_ATR = 3.0
 # Reference target only — DO NOT place this as a live order. Every take-profit level tested
 # lowered expectancy (3 ATR: +2.22% -> +0.31% per trade) because the average winner runs to
 # +21% and capping it discards the tail the strategy lives on. See docs/baselines.md.
 TP_ATR = 3.0
 HOLD_DAYS = 20
-DERISK_TRIGGER = 0.20   # account drawdown from peak
-DERISK_EXPOSURE = 0.40  # exposure allowed once triggered
-LOT = 100
-
-
-def exposure_state(equity: float, peak: float) -> tuple[float, float]:
-    """(allowed exposure fraction, current drawdown). Reactive: responds to a drawdown that
-    already happened rather than forecasting one — every predictive filter tested failed."""
-    drawdown = equity / peak - 1 if peak > 0 else 0.0
-    return (DERISK_EXPOSURE if drawdown <= -DERISK_TRIGGER else 1.0), drawdown
 
 
 def latest_signals(date=None) -> tuple[pd.DataFrame, pd.Timestamp]:
@@ -63,19 +51,6 @@ def latest_signals(date=None) -> tuple[pd.DataFrame, pd.Timestamp]:
     out["stop"] = [bt.round_tick(c - STOP_ATR * a, "down") for c, a in zip(out["Close"], out["atr"])]
     out["tp"] = [bt.round_tick(c + TP_ATR * a, "up") for c, a in zip(out["Close"], out["atr"])]
     return out.reset_index(drop=True), date
-
-
-def size_positions(sig: pd.DataFrame, equity: float, frac: float,
-                   open_positions: int = 0, max_positions: int = MAX_POSITIONS) -> pd.DataFrame:
-    """Equal-weight sizing over free slots, rounded down to whole lots."""
-    slots = max(max_positions - open_positions, 0)
-    sig = sig.head(slots).copy()
-    if sig.empty:
-        return sig.assign(shares=pd.Series(dtype=int), rupiah=pd.Series(dtype=float))
-    budget = equity * frac / max_positions
-    sig["shares"] = (budget / sig["Close"] // LOT * LOT).astype(int)
-    sig["rupiah"] = sig["shares"] * sig["Close"]
-    return sig[sig["shares"] > 0]
 
 
 def _main(argv: list[str]) -> None:
