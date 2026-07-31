@@ -1,0 +1,15 @@
+# Market archive and derived caches — large, and rebuildable with `python -m sinon.data backfill`
+data/
+
+# Personal trading records live in data/ as well (positions.csv, account.json).
+# Keep them out of any remote.
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.log
+.ipynb_checkpoints/
+.vscode/
+.idea/

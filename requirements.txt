@@ -1,0 +1,3 @@
+pandas>=2.0
+pyarrow>=14
+yfinance>=0.2      # macro series only (sinon.macro fetch)
