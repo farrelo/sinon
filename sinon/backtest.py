@@ -29,14 +29,14 @@ TICK_BANDS = [(200, 1), (500, 2), (2000, 5), (5000, 10), (float("inf"), 25)]
 AR_BANDS = [(200, 0.35), (5000, 0.25), (float("inf"), 0.20)]
 
 # Transaction costs, overridable per broker without editing code:
-#   set SINON_BUY_FEE=0.0015 SINON_SELL_FEE=0.0025 SINON_SALES_TAX=0.001
-# Defaults are a typical Indonesian retail schedule: 0.15% buy, 0.25% sell (both incl. the
-# IDX levy and VAT), plus the 0.1% final sales tax charged on disposals.
-# Note: many brokers quote a sell fee that ALREADY includes that tax — if yours does, set
-# SINON_SALES_TAX=0 rather than paying it twice in the backtest.
+#   set SINON_BUY_FEE=0.0015 SINON_SELL_FEE=0.0025 SINON_SALES_TAX=0
+# Defaults are the common Indonesian retail schedule: 0.15% buy, 0.25% sell, both including
+# the IDX levy, VAT, and — on the sell side — the 0.1% final sales tax on disposals, which is
+# how brokers here normally quote it. SALES_TAX is therefore 0 by default; set it to 0.001
+# only if your broker quotes a sell fee EXCLUDING the tax, or it gets charged twice.
 BUY_FEE = float(os.environ.get("SINON_BUY_FEE", 0.0015))
 SELL_FEE = float(os.environ.get("SINON_SELL_FEE", 0.0025))
-SALES_TAX = float(os.environ.get("SINON_SALES_TAX", 0.001))
+SALES_TAX = float(os.environ.get("SINON_SALES_TAX", 0.0))
 BUY_COST = BUY_FEE
 SELL_COST = SELL_FEE + SALES_TAX
 # Per side. Not a fee — the gap between the reference close and a realistic fill.

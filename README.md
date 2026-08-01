@@ -158,8 +158,11 @@ These are deliberate and pessimistic; loosening any of them flatters results:
 
 - Fill at the **next day's close**, not the open. IDX publishes open prices only for LQ45
   members (95% of rows are zero), so open fills are not available for the broad universe.
-- Round-trip cost 0.5% (broker fee + IDX levy + VAT + 0.1% final sell tax) plus 0.1%
-  slippage per side.
+- Round-trip cost 0.40% — 0.15% buy and 0.25% sell, the sell side already including the
+  IDX levy, VAT and the 0.1% final sales tax — plus 0.1% slippage per side. Configure with
+  `SINON_BUY_FEE`, `SINON_SELL_FEE`, `SINON_SALES_TAX`, `SINON_SLIPPAGE`. Figures published
+  in `docs/` were measured at a stricter 0.50% round trip and are therefore conservative by
+  roughly 0.1pp per trade.
 - A day touching both barriers is booked as a **stop-out**.
 - A session locked at auto-rejection-bottom cannot be sold into; the stop slips to the
   next tradable day and fills at the close if price gapped straight through.

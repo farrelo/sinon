@@ -71,10 +71,16 @@ def test_auto_rejection():
 
 
 def test_costs():
-    assert bt.net_return(100, 100) < 0, "flat trade must lose to costs"
-    assert abs(bt.net_return(100, 100) - (99.55 / 100.25 - 1)) < 1e-12
-    # 0.5% round trip means a 2% gross gain nets clearly less
-    assert bt.net_return(1000, 1020) < 0.02 - 0.004
+    """Derived from the configured fees rather than hardcoded, so this stays valid when a
+    broker schedule is set via SINON_BUY_FEE / SINON_SELL_FEE / SINON_SALES_TAX."""
+    round_trip = bt.BUY_COST + bt.SELL_COST + 2 * bt.SLIPPAGE
+    flat = bt.net_return(100, 100)
+    assert flat < 0, "a flat trade must lose to costs"
+    # To first order a flat trade gives back the whole round trip; the rest is second-order.
+    assert abs(flat + round_trip) < 1e-4, (flat, round_trip)
+    # A 2% gross gain must net clearly less than 2%.
+    assert bt.net_return(1000, 1020) < 0.02 - round_trip / 2
+    assert bt.SELL_COST == bt.SELL_FEE + bt.SALES_TAX
 
 
 def test_take_profit():
