@@ -57,7 +57,12 @@ in 2025 is unremarkable; the same number in 2022 would be a real edge.
 
 ```bash
 pip install -r requirements.txt
+cp .env.example .env
 ```
+
+`.env` holds the Telegram token and broker costs; it is gitignored, and real environment
+variables override it. Everything works without it — the defaults are sensible and
+notifications simply stay off until a token is set.
 
 Also needs `curl` on PATH — Cloudflare blocks Python's TLS fingerprint, so ingest shells
 out to curl. See docs/data-sources.md for the fallback ladder.

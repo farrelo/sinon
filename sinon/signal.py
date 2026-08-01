@@ -28,6 +28,7 @@ from sinon import macro as mc
 from sinon import notify
 from sinon.data import PANEL
 
+SIGNALS = PANEL.parent / "signals.csv"
 STOP_ATR = 3.0
 # Reference target only — DO NOT place this as a live order. Every take-profit level tested
 # lowered expectancy (3 ATR: +2.22% -> +0.31% per trade) because the average winner runs to
@@ -51,6 +52,24 @@ def latest_signals(date=None) -> tuple[pd.DataFrame, pd.Timestamp]:
     out["stop"] = [bt.round_tick(c - STOP_ATR * a, "down") for c, a in zip(out["Close"], out["atr"])]
     out["tp"] = [bt.round_tick(c + TP_ATR * a, "up") for c, a in zip(out["Close"], out["atr"])]
     return out.reset_index(drop=True), date
+
+
+LOG_COLUMNS = ["Date", "StockCode", "Close", "tp", "stop", "atr"]
+
+
+def _log_signals(shown: pd.DataFrame):
+    """Append to one cumulative log, replacing any earlier rows for the same date so a
+    re-run is idempotent. One file, not one per day: this is the record you will want to
+    compare against real fills later."""
+    rows = shown[LOG_COLUMNS]
+    if SIGNALS.exists():
+        old = pd.read_csv(SIGNALS, parse_dates=["Date"])
+        rows = pd.concat([old, rows], ignore_index=True)
+    rows = rows.drop_duplicates(["Date", "StockCode"], keep="last").sort_values(
+        ["Date", "StockCode"]
+    )
+    rows.to_csv(SIGNALS, index=False)
+    return SIGNALS
 
 
 def _main(argv: list[str]) -> None:
@@ -84,9 +103,7 @@ def _main(argv: list[str]) -> None:
     print(text)
 
     if not shown.empty:
-        path = PANEL.parent / f"signals_{date:%Y%m%d}.csv"
-        shown[["StockCode", "Date", "Close", "tp", "stop", "atr"]].to_csv(path, index=False)
-        print(f"\n  saved {path}")
+        print(f"\n  logged {len(shown)} to {_log_signals(shown)}")
     if args.notify:
         notify.send(text)
 
