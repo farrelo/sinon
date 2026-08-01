@@ -90,7 +90,7 @@ def _main(argv: list[str]) -> None:
 
     # ASCII only below: the Windows console mangles em dashes, and this text also goes to
     # Telegram, so keep it portable.
-    lines = [f"sinon - {date:%Y-%m-%d} - {len(sig)} breakout(s), buy at the next close", ""]
+    lines = [f"sinon - {date:%Y-%m-%d} - {len(sig)} breakout(s), consider on the next market open", ""]
     if shown.empty:
         lines.append("  nothing today")
     else:
@@ -102,12 +102,7 @@ def _main(argv: list[str]) -> None:
                          f"{(r.stop / r.Close - 1) * 100:+6.1f}%")
         lines += [
             "",
-            f"  ranked by liquidity. Hold {HOLD_DAYS} trading days (~4 weeks), then exit.",
-            f"  SL is a disaster stop ({STOP_ATR:.0f} ATR), not a trading stop.",
-            f"  TP marks the average winning outcome ({TP_ATR:.0f} ATR), reached by ~15% of",
-            f"  trades. 'typical' is the median winner ({MEDIAN_WINNER_ATR} ATR); most winners",
-            "  stop short of TP. Do not place TP as an order: capping winners cut expectancy",
-            "  from +2.22% to +0.31% in testing, and the top 10% carry 38% of all profit.",
+            f"  Above list is ranked by liquidity. Hold {HOLD_DAYS} trading days, then exit."
         ]
     text = "\n".join(lines)
     print(text)
