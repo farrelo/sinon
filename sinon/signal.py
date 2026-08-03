@@ -32,7 +32,6 @@ from sinon.data import PANEL
 SIGNALS = PANEL.parent / "signals.csv"
 STOP_ATR = 3.0
 TP_ATR = 4.0
-MEDIAN_WINNER_ATR = 2.6
 HOLD_DAYS = 20
 
 
@@ -50,12 +49,10 @@ def latest_signals(date=None) -> tuple[pd.DataFrame, pd.Timestamp]:
     out = out.sort_values("rank_value", ascending=False)  # validated deterministic ordering
     out["stop"] = [bt.round_tick(c - STOP_ATR * a, "down") for c, a in zip(out["Close"], out["atr"])]
     out["tp"] = [bt.round_tick(c + TP_ATR * a, "up") for c, a in zip(out["Close"], out["atr"])]
-    out["typical"] = [bt.round_tick(c + MEDIAN_WINNER_ATR * a, "up")
-                      for c, a in zip(out["Close"], out["atr"])]
     return out.reset_index(drop=True), date
 
 
-LOG_COLUMNS = ["Date", "StockCode", "Close", "typical", "tp", "stop", "atr"]
+LOG_COLUMNS = ["Date", "StockCode", "Close", "tp", "stop", "atr"]
 
 
 def _stale_note(date) -> str | None:
@@ -80,6 +77,8 @@ def _log_signals(shown: pd.DataFrame):
     if SIGNALS.exists():
         old = pd.read_csv(SIGNALS, parse_dates=["Date"])
         rows = pd.concat([old, rows], ignore_index=True)
+    # reindex so an older file written with different columns merges cleanly
+    rows = rows.reindex(columns=LOG_COLUMNS)
     rows = rows.drop_duplicates(["Date", "StockCode"], keep="last").sort_values(
         ["Date", "StockCode"]
     )
@@ -123,7 +122,6 @@ def _main(argv: list[str]) -> None:
         for r in shown.itertuples(index=False):
             lines += [
                 f"{r.StockCode:<6s} {r.Close:>10,.0f}",
-                f"  typ  {r.typical:>10,.0f}  {(r.typical / r.Close - 1) * 100:+6.1f}%",
                 f"  tp   {r.tp:>10,.0f}  {(r.tp / r.Close - 1) * 100:+6.1f}%",
                 f"  sl   {r.stop:>10,.0f}  {(r.stop / r.Close - 1) * 100:+6.1f}%",
                 "",
