@@ -115,6 +115,45 @@ def backfill(start: dt.date, end: dt.date, sleep: float = 2.0, tries: int = 3) -
         date += dt.timedelta(days=1)
 
 
+TRADING_START = dt.time(8, 45)
+TRADING_END = dt.time(16, 20)
+
+
+def market_open_now() -> bool:
+    now = dt.datetime.now()
+    return now.weekday() < 5 and TRADING_START <= now.time() <= TRADING_END
+
+
+def catch_up(force: bool = False) -> str:
+    """Fetch every session missing since the last archived one, then rebuild the panel.
+    Returns a one-line status. Safe to call on every run: it is a no-op once current.
+
+    Refuses while IDX is open — the endpoint serves a live partial snapshot mid-session, and
+    a stock can touch a 52-week high at 11:00 and close below it, so signals built on that
+    would be false breakouts.
+    """
+    if market_open_now() and not force:
+        return "IDX is open, skipped fetch (partial data would fake breakouts)"
+    today = dt.date.today()
+    last = last_archived()
+    start = (last + dt.timedelta(days=1)) if last else today
+    if start > today:
+        return f"already current through {last}"
+    before = len(list(RAW.glob("*.json.gz")))
+    backfill(start, today)
+    fetched = len(list(RAW.glob("*.json.gz"))) - before
+    if not fetched:
+        return f"no new sessions (current through {last})"
+    df = build_panel()  # only when something arrived: the rebuild reads every raw file
+    return f"fetched {fetched} session(s), panel through {df.Date.max().date()}"
+
+
+def last_archived() -> dt.date | None:
+    """Most recent date present in the raw archive."""
+    files = sorted(RAW.glob("*.json.gz"))
+    return dt.datetime.strptime(files[-1].name[:8], "%Y%m%d").date() if files else None
+
+
 def gaps(start: dt.date, end: dt.date) -> list[dt.date]:
     """Business days in range with no archived file. Mixes real IDX holidays with
     fetch failures — re-run backfill to settle which is which (holidays stay empty)."""
@@ -158,25 +197,7 @@ def _main(argv: list[str]) -> None:
         end = dt.date.fromisoformat(argv[3]) if len(argv) > 3 else dt.date.today()
         backfill(start, end)
     elif cmd == "daily":
-        today = dt.date.today()
-        # Mid-session the endpoint serves a live partial snapshot. Archiving that would put
-        # an unfinished day into the panel, and a stock can touch a 52-week high at 11:00
-        # and close below it — a false breakout. Signals are closing-price only.
-        now = dt.datetime.now().time()
-        mid_session = today.weekday() < 5 and dt.time(8, 45) <= now <= dt.time(16, 20)
-        if mid_session and "--force" not in argv:
-            sys.exit(
-                f"refusing to fetch at {now:%H:%M}: IDX is open, data would be partial.\n"
-                "Run after 16:30 WIB (today's session, signals for tomorrow) or before "
-                "08:45 WIB (yesterday's session). Use --force to override."
-            )
-        n = archive_day(today)
-        print(f"{today} {n} rows")
-        # Rebuild the panel here: downstream tools read the parquet, not the raw archive,
-        # so skipping this silently serves yesterday's signals.
-        if n:
-            df = build_panel()
-            print(f"panel rebuilt: {len(df):,} stock-days through {df.Date.max().date()}")
+        print(catch_up(force="--force" in argv))
     elif cmd == "gaps":
         start = dt.date.fromisoformat(argv[2]) if len(argv) > 2 else dt.date(2020, 1, 1)
         end = dt.date.fromisoformat(argv[3]) if len(argv) > 3 else dt.date.today()

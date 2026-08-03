@@ -26,16 +26,11 @@ from sinon import baselines as bl
 from sinon import features as ft
 from sinon import macro as mc
 from sinon import notify
+from sinon import data
 from sinon.data import PANEL
 
 SIGNALS = PANEL.parent / "signals.csv"
 STOP_ATR = 3.0
-# Reference target only — DO NOT place this as a live order. Every take-profit level tested
-# lowered expectancy (3 ATR: +2.22% -> +0.31% per trade) because capping winners discards the
-# tail the strategy lives on: the top 10% of winners carry 38% of all winning profit.
-# Calibrated to the measured mean winning outcome (4.07 ATR over 7,738 breakout trades),
-# reached by ~15% of trades. The MEDIAN winner is 2.6 ATR, so most winners never get here —
-# quoting the mean of a skew-3.2 distribution would overstate the typical trade.
 TP_ATR = 4.0
 MEDIAN_WINNER_ATR = 2.6
 HOLD_DAYS = 20
@@ -63,6 +58,20 @@ def latest_signals(date=None) -> tuple[pd.DataFrame, pd.Timestamp]:
 LOG_COLUMNS = ["Date", "StockCode", "Close", "typical", "tp", "stop", "atr"]
 
 
+def _stale_note(date) -> str | None:
+    """Say so when the archive has fallen behind. Without this the output looks identical
+    whether the data is today's or last week's — only the small date line differs, and that
+    is easy to miss on a phone."""
+    import datetime as _dt
+
+    today = _dt.date.today()
+    behind = len(pd.bdate_range(pd.Timestamp(date) + pd.Timedelta(days=1), pd.Timestamp(today)))
+    if behind < 1:
+        return None
+    return (f"** STALE: data is {behind} trading day(s) behind. **\n"
+            "Run: python -m sinon.data daily")
+
+
 def _log_signals(shown: pd.DataFrame):
     """Append to one cumulative log, replacing any earlier rows for the same date so a
     re-run is idempotent. One file, not one per day: this is the record you will want to
@@ -83,26 +92,45 @@ def _main(argv: list[str]) -> None:
     p.add_argument("--date", default=None, help="signal date (defaults to latest in archive)")
     p.add_argument("--top", type=int, default=10, help="how many candidates to show")
     p.add_argument("--notify", action="store_true", help="also send to Telegram")
+    p.add_argument("--no-update", action="store_true",
+                   help="skip the data catch-up and read the panel as-is")
     args = p.parse_args(argv[1:])
+
+    # Fetch anything missing first, so one command is enough. Skipped for an explicit
+    # --date, which is a question about history and should not touch the network.
+    if not args.no_update and args.date is None:
+        try:
+            print(f"[data] {data.catch_up()}\n")
+        except Exception as e:  # never let a network problem block the signals we do have
+            print(f"[data] update failed ({type(e).__name__}: {e})\n"
+                  f"[data] continuing with the existing panel\n")
 
     sig, date = latest_signals(args.date)
     shown = sig.head(args.top)
 
-    # ASCII only below: the Windows console mangles em dashes, and this text also goes to
-    # Telegram, so keep it portable.
-    lines = [f"sinon - {date:%Y-%m-%d} - {len(sig)} breakout(s), consider on the next market open", ""]
+    # One block per stock, every line under ~34 characters. A wide table is unreadable in
+    # Telegram on a phone: rows wrap mid-line and the columns stop lining up.
+    # ASCII only — the Windows console mangles em dashes and this text also goes to Telegram.
+    lines = [f"sinon - {date:%Y-%m-%d}",
+             f"{len(sig)} breakout(s), consider on the next market open", ""]
+    # Only meaningful for a live run: an explicit --date is a deliberate look at history.
+    stale = _stale_note(date) if args.date is None else None
+    if stale:
+        lines = [stale, ""] + lines
     if shown.empty:
-        lines.append("  nothing today")
+        lines.append("nothing today")
     else:
-        lines.append(f"  {'ticker':7s} {'price':>9s} {'typical':>9s} {'take profit':>12s} "
-                     f"{'TP %':>7s} {'stop loss':>10s} {'SL %':>7s}")
         for r in shown.itertuples(index=False):
-            lines.append(f"  {r.StockCode:7s} {r.Close:9,.0f} {r.typical:9,.0f} {r.tp:12,.0f} "
-                         f"{(r.tp / r.Close - 1) * 100:+6.1f}% {r.stop:10,.0f} "
-                         f"{(r.stop / r.Close - 1) * 100:+6.1f}%")
+            lines += [
+                f"{r.StockCode:<6s} {r.Close:>10,.0f}",
+                f"  typ  {r.typical:>10,.0f}  {(r.typical / r.Close - 1) * 100:+6.1f}%",
+                f"  tp   {r.tp:>10,.0f}  {(r.tp / r.Close - 1) * 100:+6.1f}%",
+                f"  sl   {r.stop:>10,.0f}  {(r.stop / r.Close - 1) * 100:+6.1f}%",
+                "",
+            ]
         lines += [
-            "",
-            f"  Above list is ranked by liquidity. Hold {HOLD_DAYS} trading days, then exit."
+            f"Ranked by liquidity. Hold {HOLD_DAYS} trading days,",
+            "then exit.",
         ]
     text = "\n".join(lines)
     print(text)
